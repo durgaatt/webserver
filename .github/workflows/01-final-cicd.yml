@@ -1,0 +1,75 @@
+name: Final AWS DevOps CI-CD Pipeline
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+env:
+  AWS_REGION: us-east-1
+  ECR_REPOSITORY: app1
+  EKS_CLUSTER_NAME: durga-dev
+jobs:
+  build-test-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Application Test
+        run: |
+          test -f index.html
+          grep -q "Welcome to AWS DevOps CI/CD" index.html
+          echo "Application test successful"
+
+      - name: Generate Image Tag
+        id: tag
+        run: |
+          IMAGE_TAG=${GITHUB_SHA::7}
+          echo "image_tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::097908021854:role/GitHubActions-OIDC-Role
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and Push Docker Image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.tag.outputs.image_tag }}
+
+      - name: Configure EKS Access
+        run: |
+          aws eks update-kubeconfig \
+            --region "$AWS_REGION" \
+            --name "$EKS_CLUSTER_NAME"
+
+      - name: Deploy Application
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ steps.tag.outputs.image_tag }}
+        run: |
+          kubectl apply -f k8s/deployment.yaml
+          kubectl apply -f k8s/service.yaml
+
+          kubectl set image deployment/app1 \
+            app1=$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+
+          kubectl rollout status deployment/app1 \
+            --timeout=180s
+
+      - name: Verify Deployment
+        run: |
+          kubectl get deployments
+          kubectl get pods -o wide
+          kubectl get services
