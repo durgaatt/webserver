@@ -30,13 +30,6 @@ jobs:
           IMAGE_TAG=${GITHUB_SHA::7}
           echo "image_tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
 
-
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: arn:aws:iam::097908021854:role/GitHubActions-OIDC-Role
-          aws-region: ${{ env.AWS_REGION }}
-
       - name: Debug OIDC Claims
         uses: actions/github-script@v7
         with:
@@ -47,6 +40,12 @@ jobs:
             );
             console.log("OIDC Subject:", payload.sub);
             console.log("OIDC Audience:", payload.aud);
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::097908021854:role/GitHubActions-OIDC-Role
+          aws-region: ${{ env.AWS_REGION }}
       
       - name: Login to Amazon ECR
         id: login-ecr
