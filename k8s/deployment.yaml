@@ -14,6 +14,6 @@ spec:
     spec:
       containers:
         - name: app1
-          image: nginx:alpine
+          image: nginx:1.27
           ports:
             - containerPort: 80
